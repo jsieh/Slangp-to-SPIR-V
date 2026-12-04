@@ -1,0 +1,27 @@
+name: Converter .slang em .spv
+
+on:
+  workflow_dispatch:
+    inputs:
+      entrada:
+        description: "Arquivo .zip, .slang ou pasta (relativo à raiz do repositório)"
+        required: true
+        default: "halation.zip"
+
+jobs:
+  spv:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar glslang
+        run: sudo apt-get update && sudo apt-get install -y glslang-tools
+      - name: Converter
+        run: python3 tools/slang2spv.py "${{ github.event.inputs.entrada }}" -o spv_out
+      - name: Validar (se spirv-val existir)
+        run: |
+          sudo apt-get install -y spirv-tools || true
+          for f in spv_out/*.spv; do spirv-val "$f" || exit 1; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spv-hasil
+          path: spv_out/
