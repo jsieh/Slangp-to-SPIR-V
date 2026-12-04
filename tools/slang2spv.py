@@ -6,6 +6,7 @@ Uso:  python3 slang2spv.py <arquivo.slang | pasta | arquivo.zip> [-o saida]
 - Separa o .slang nos estágios (#pragma stage vertex/fragment), tira os #pragma parameter/name/format e
   resolve #include "..." relativos.
 - Grava também o GLSL de cada estágio (<nome>.vert.glsl / .frag.glsl).
+- Também aceita GLSL de um estágio só (arquivo .frag ou .vert, ex.: present.frag): sai <nome>.frag.spv / <nome>.vert.spv.
 - Compila com glslangValidator (-V -g) se estiver no PATH (apt: glslang-tools; Vulkan SDK). Sem ele, só gera os GLSL.
 """
 import os, re, shutil, subprocess, sys, tempfile, zipfile
@@ -65,6 +66,22 @@ def convert(slang, outdir, compiler):
     return ok
 
 
+def convert_plain(path, outdir, compiler):
+    """GLSL de um estágio só: present.frag -> present.frag.spv"""
+    name = os.path.basename(path)  # present.frag
+    flag = 'frag' if name.endswith('.frag') else 'vert'
+    spv = os.path.join(outdir, name + '.spv')
+    if not compiler:
+        print('  [pula] %s: sem glslangValidator' % name)
+        return 0
+    r = subprocess.run([compiler, '-V', '-g', '-S', flag, path, '-o', spv], capture_output=True, text=True)
+    if r.returncode != 0:
+        print('  [ERRO] %s:\n%s%s' % (name, r.stdout, r.stderr))
+        return 0
+    print('  ok  %s' % os.path.basename(spv))
+    return 1
+
+
 def main():
     args = sys.argv[1:]
     out = 'spv_out'
@@ -83,14 +100,14 @@ def main():
     files = []
     if os.path.isdir(src):
         for r, _, fs in os.walk(src):
-            files += [os.path.join(r, f) for f in sorted(fs) if f.endswith('.slang')]
+            files += [os.path.join(r, f) for f in sorted(fs) if f.endswith(('.slang', '.frag', '.vert'))]
     else:
         files = [src]
     compiler = shutil.which('glslangValidator') or shutil.which('glslang')
     if not compiler:
         print('AVISO: glslangValidator não encontrado; só vou gerar os .glsl (instale glslang-tools ou o Vulkan SDK).')
     os.makedirs(out, exist_ok=True)
-    total = sum(convert(f, out, compiler) for f in files)
+    total = sum((convert_plain if f.endswith(('.frag', '.vert')) else convert)(f, out, compiler) for f in files)
     print('%d arquivo(s) .slang, %d .spv gerado(s) em %s' % (len(files), total, out))
     if tmp:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -100,3 +117,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+ 
